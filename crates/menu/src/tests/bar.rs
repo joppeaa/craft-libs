@@ -328,6 +328,35 @@ fn an_item_that_removes_is_drawn_in_the_error_colour() {
     assert!(!item("edit.undo", "Undo").removes, "an item removes nothing unless it says so");
 }
 
+/// An item with a tip shows it while the pointer rests on it, chosen or greyed; its neighbours
+/// show none.
+#[test]
+fn an_items_tip_shows_while_the_pointer_rests_on_it() {
+    const SAVE_AS: &str = "This file, saved under another name.";
+    const EXPORT: &str = "A copy in another format.";
+    let mut bar = sample();
+    let file = &mut bar.menus[0].children;
+    file.insert(2, item("file.save_as", "Save As…").tip(SAVE_AS).into());
+    file.insert(3, item("file.export", "Export…").tip(EXPORT).enabled(false).into());
+    let mut b = Bar::new(bar, vec2(640.0, 400.0));
+    // A tip shows at once, not after the pointer rests.
+    b.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+    let shows = |b: &Bar, text: &str| b.texts.iter().any(|(t, _)| t == text);
+    b.click("File");
+    // egui shows no tip for a pointer that moved less than 0.1 s after a click.
+    b.run(10);
+    assert!(!shows(&b, SAVE_AS) && !shows(&b, EXPORT), "no tip before the pointer is on its item");
+    b.hover("Save As…");
+    assert!(shows(&b, SAVE_AS), "the tip of the item under the pointer");
+    assert!(!shows(&b, EXPORT));
+    b.hover("Export…");
+    assert!(shows(&b, EXPORT), "a greyed item shows its tip too");
+    assert!(!shows(&b, SAVE_AS));
+    b.hover("Open…");
+    assert!(!shows(&b, SAVE_AS) && !shows(&b, EXPORT), "an item without a tip shows none");
+    assert_eq!(item("file.open", "Open…").tip, None, "an item has no tip unless it is given one");
+}
+
 #[test]
 fn disabled_and_gate_forbidden_items_return_nothing() {
     let mut b = wide();

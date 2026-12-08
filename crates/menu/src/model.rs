@@ -138,6 +138,9 @@ pub struct Item {
     /// while it can be chosen, so that it stands out from its neighbours. Native menus draw it as
     /// any other item.
     pub removes: bool,
+    /// A line the egui bar shows beside the item while the pointer rests on it, chosen or greyed:
+    /// what the label alone cannot say, as how two neighbours differ. Native menus show none.
+    pub tip: Option<String>,
 }
 
 /// A plain item, or one with a checked state.
@@ -258,6 +261,7 @@ impl Item {
             platforms: Platforms::ALL,
             layout_shortcut: false,
             removes: false,
+            tip: None,
         }
     }
 
@@ -296,6 +300,12 @@ impl Item {
     /// Mark the item as one that removes something ([`Item::removes`]).
     pub fn removes(mut self, removes: bool) -> Item {
         self.removes = removes;
+        self
+    }
+
+    /// Give the item a hover tip ([`Item::tip`]).
+    pub fn tip(mut self, tip: impl Into<String>) -> Item {
+        self.tip = Some(tip.into());
         self
     }
 }

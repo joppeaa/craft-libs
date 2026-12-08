@@ -537,7 +537,11 @@ impl Draw<'_> {
         }
         let press = self.press;
         let hit = nav.row(ui, depth - 1, enabled, Some(&it.command), mnemonic, |ui, _| {
-            let r = ui.add_enabled(enabled, button);
+            let mut r = ui.add_enabled(enabled, button);
+            // The tip shows whether the item can be chosen or not: a greyed item says what it is too.
+            if let Some(tip) = &it.tip {
+                r = r.on_hover_text(tip.as_str()).on_disabled_hover_text(tip.as_str());
+            }
             access(&r, role, label, mnemonic, it.kind.checked(), shortcut.as_deref());
             let hit = r.clicked() || released_on(ui, &r, press);
             (r, hit)

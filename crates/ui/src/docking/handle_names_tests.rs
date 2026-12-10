@@ -1,4 +1,5 @@
-//! The accessible names of the handles that move a group or a dock column (#410).
+//! The accessible names of the handles that move a group or a dock column (#410), and of a
+//! column's »/« button.
 
 use super::*;
 use crate::layout::{SplitAxis, SplitSize};
@@ -11,6 +12,8 @@ use egui_kittest::{
 
 const GROUP: &str = "Move the {name} tab group";
 const COLUMN: &str = "Move the {name} panel column";
+const COLLAPSE: &str = "Collapse the {name} column to icons";
+const EXPAND: &str = "Expand the {name} column";
 
 fn tabs(panels: &[u32], active: usize) -> Node<u32> {
     Node::Tabs { panels: panels.to_vec(), active }
@@ -234,4 +237,55 @@ fn without_a_drag_bar_the_border_band_is_the_one_move_handle() {
     assert_eq!(handles.len(), 1);
     assert_eq!(handles[0].rect(), border.rect, "the band is the announced handle");
     assert!(handles[0].accesskit_node().label().is_some_and(|l| l.starts_with("Move the Panel 1 with a title")));
+}
+
+/// The names of the »/« buttons of `layout`'s dock columns, with their labels set to `COLLAPSE`
+/// and `EXPAND` (the defaults when `named` is false), sorted.
+fn column_buttons(layout: Layout<u32>, named: bool, label: fn(&u32) -> String) -> Vec<String> {
+    let check = (1..=4).all(|panel| !label(&panel).trim().is_empty());
+    let mut h = Harness::builder().with_size(vec2(900.0, 500.0)).with_accessibility_check(check).build_ui(move |ui| {
+        let mut style = DockStyle::from_ui(ui);
+        if named {
+            style.collapse_column_label = COLLAPSE.into();
+            style.expand_column_label = EXPAND.into();
+        }
+        DockArea::new(Id::unique("column-buttons")).show(
+            ui,
+            &layout,
+            &style,
+            label,
+            |_| Permissions::default(),
+            |ui: &mut egui::Ui, _: &u32| {
+                ui.label("Body");
+            },
+        );
+    });
+    h.run_steps(3);
+    let mut names: Vec<String> = h
+        .query_all_by_role(Role::Button)
+        .filter_map(|node| node.accesskit_node().label())
+        .filter(|name| name.starts_with("Collapse") || name.starts_with("Expand"))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+/// A `{name}` in the »/« button's labels stands for the panels the column's groups show, as in
+/// the column bar's, so two columns' buttons differ; an iconic column's button expands it.
+fn column_buttons_are_named_after_their_columns_panels() {
+    assert_eq!(
+        column_buttons(two_columns(false), true, titled),
+        ["Collapse the Panel 2, Panel 3 column to icons", "Collapse the Panel 4 column to icons"]
+    );
+    assert_eq!(column_buttons(two_columns(true), true, titled), ["Collapse the Panel 4 column to icons", "Expand the Panel 2, Panel 3 column"]);
+}
+
+#[test]
+/// Without `{name}` the buttons keep the label as it is; a column of untitled panels leaves the
+/// placeholder out.
+fn column_buttons_without_a_name_read_as_before() {
+    assert_eq!(column_buttons(two_columns(false), false, titled), ["Collapse column to icons", "Collapse column to icons"]);
+    assert_eq!(column_buttons(two_columns(true), false, titled), ["Collapse column to icons", "Expand column"]);
+    assert_eq!(column_buttons(two_columns(false), true, partly_untitled), ["Collapse the Panel 2 column to icons", "Collapse the column to icons"]);
 }

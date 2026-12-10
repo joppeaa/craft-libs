@@ -170,11 +170,25 @@ impl<P: Clone + Eq + Hash + Debug + Send + Sync + 'static> Renderer<'_, P> {
 
     /// The accessible name of `column`'s bar: its groups' shown panels that have a title name it.
     pub(super) fn move_column_name(&self, column: &super::Column<P>) -> String {
-        super::labels::named(&self.style.move_column_label, super::labels::MOVE_COLUMN, || {
-            let shown = column.groups.iter().filter_map(|g| g.active_panel().or(g.panels.first()));
-            let titles: Vec<String> = shown.map(|panel| self.label_of(panel).trim().to_owned()).filter(|title| !title.is_empty()).collect();
-            titles.join(", ")
-        })
+        super::labels::named(&self.style.move_column_label, super::labels::MOVE_COLUMN, || self.column_titles(column))
+    }
+
+    /// The accessible name of `column`'s »/« button, named as its bar is: by the titled panels
+    /// its groups show.
+    pub(super) fn column_button_name(&self, column: &super::Column<P>) -> String {
+        let (label, fallback) = if column.iconic {
+            (&self.style.expand_column_label, super::labels::EXPAND_COLUMN)
+        } else {
+            (&self.style.collapse_column_label, super::labels::COLLAPSE_COLUMN)
+        };
+        super::labels::named(label, fallback, || self.column_titles(column))
+    }
+
+    /// The titles of the panels `column`'s groups show, the untitled left out, joined by ", ".
+    fn column_titles(&self, column: &super::Column<P>) -> String {
+        let shown = column.groups.iter().filter_map(|g| g.active_panel().or(g.panels.first()));
+        let titles: Vec<String> = shown.map(|panel| self.label_of(panel).trim().to_owned()).filter(|title| !title.is_empty()).collect();
+        titles.join(", ")
     }
 
     pub(super) fn permissions(&self, panel: &P) -> Permissions {

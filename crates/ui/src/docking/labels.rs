@@ -25,17 +25,17 @@ impl DockStyle {
     /// | `dock.panels` | `panels_label` | Panels |
     /// | `dock.resize` | `resize_label` | Resize panels |
     /// | `dock.resizeWindow` | `resize_window_label` | Resize panel window |
-    /// | `dock.moveGroup` | `move_group_label` | Move tab group |
+    /// | `dock.moveGroup` | `move_group_label` | Move tab group (takes `{name}`) |
     /// | `dock.closeGroup` | `close_group_label` | Close Tab Group |
     /// | `dock.minimize` | `minimize_label` | Minimize |
     /// | `dock.expand` | `expand_label` | Expand |
     /// | `dock.floatGroup` | `float_group_label` | Float Tab Group |
     /// | `dock.moveGroupTo` | `move_group_to_label` | Move Group To |
-    /// | `dock.moveColumn` | `move_column_label` | Move panel column |
+    /// | `dock.moveColumn` | `move_column_label` | Move panel column (takes `{name}`) |
     /// | `dock.collapseToIcons` | `collapse_to_icons_label` | Collapse to Icons |
     /// | `dock.expandPanels` | `expand_panels_label` | Expand Panels |
-    /// | `dock.collapseColumn` | `collapse_column_label` | Collapse column to icons |
-    /// | `dock.expandColumn` | `expand_column_label` | Expand column |
+    /// | `dock.collapseColumn` | `collapse_column_label` | Collapse column to icons (takes `{name}`) |
+    /// | `dock.expandColumn` | `expand_column_label` | Expand column (takes `{name}`) |
     /// | `dock.moveWindow` | `move_window_label` | Move panel window |
     /// | `dock.closeWindow` | `close_window_label` | Close panel window |
     /// | `dock.closeOthers` | `close_others_label` | Close Other Panels in Group |
@@ -44,11 +44,12 @@ impl DockStyle {
     /// | `dock.autoCollapse` | `auto_collapse_label` | Auto-Collapse Iconic Panels |
     /// | `dock.floatHint` | `float_hint_label` | Hold {key} to undock |
     ///
-    /// Every group's drag bar and icon grip, and every column bar, has the same default name.
-    /// Opt in to naming them, in the English label and each translation: a `{name}` in
-    /// `move_group_label` stands for the logical label of the panel the group shows, and in
-    /// `move_column_label` for those of the panels the column's groups show, joined by ", ", so a
-    /// screen reader tells the handles apart. The ", " is fixed. Untitled panels are left out;
+    /// Every group's drag bar and icon grip, and every column bar and its »/« button, has the
+    /// same default name. Opt in to naming them, in the English label and each translation: a
+    /// `{name}` in `move_group_label` stands for the logical label of the panel the group shows,
+    /// and in `move_column_label`, `collapse_column_label` and `expand_column_label` for those of
+    /// the panels the column's groups show, joined by ", ", so a screen reader tells the handles
+    /// and the two columns' buttons apart. The ", " is fixed. Untitled panels are left out;
     /// with no title at all the placeholder goes with the brackets or quotes around it, a
     /// separator right after it and one of the spaces beside it ("Move the tab group"). Groups
     /// showing panels of the same title still share a name:
@@ -57,6 +58,7 @@ impl DockStyle {
     /// let style = craft_ui::docking::DockStyle::default().localized(|key| match key {
     ///     "dock.moveGroup" => Some("Move the {name} tab group".to_owned()),
     ///     "dock.moveColumn" => Some("Move the {name} panel column".to_owned()),
+    ///     "dock.collapseColumn" => Some("Collapse the {name} column to icons".to_owned()),
     ///     _ => None,
     /// });
     /// # assert_eq!(style.move_group_label, "Move the {name} tab group");
@@ -183,7 +185,11 @@ const DASHES: &[char] = &['-', '–', '—'];
 pub(super) const MOVE_GROUP: &str = "Move tab group";
 /// The default [`DockStyle::move_column_label`].
 pub(super) const MOVE_COLUMN: &str = "Move panel column";
+/// The default [`DockStyle::collapse_column_label`].
+pub(super) const COLLAPSE_COLUMN: &str = "Collapse column to icons";
+/// The default [`DockStyle::expand_column_label`].
+pub(super) const EXPAND_COLUMN: &str = "Expand column";
 
-/// What [`DockStyle::move_group_label`] and [`DockStyle::move_column_label`] put the moved
-/// group's or column's name in place of.
+/// What [`DockStyle::move_group_label`], [`DockStyle::move_column_label`] and the column's
+/// »/« labels put the moved group's or column's name in place of.
 const NAME: &str = "{name}";

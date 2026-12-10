@@ -120,7 +120,8 @@ pub struct DockStyle {
     /// [D] Column menu and group menu items.
     pub collapse_to_icons_label: String,
     pub expand_panels_label: String,
-    /// [D] Accessibility labels of the column bar's »/« button, distinct from the menu items.
+    /// [D] Accessibility labels of the column bar's »/« button, distinct from the menu items;
+    /// `{name}` names the column as in `move_column_label` ([`Self::localized`]).
     pub collapse_column_label: String,
     pub expand_column_label: String,
     pub move_window_label: String,
@@ -224,8 +225,8 @@ impl DockStyle {
             move_column_label: super::labels::MOVE_COLUMN.into(),
             collapse_to_icons_label: "Collapse to Icons".into(),
             expand_panels_label: "Expand Panels".into(),
-            collapse_column_label: "Collapse column to icons".into(),
-            expand_column_label: "Expand column".into(),
+            collapse_column_label: super::labels::COLLAPSE_COLUMN.into(),
+            expand_column_label: super::labels::EXPAND_COLUMN.into(),
             move_window_label: "Move panel window".into(),
             close_window_label: "Close panel window".into(),
             close_others_label: "Close Other Panels in Group".into(),

@@ -1536,6 +1536,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-acp"
+version = "0.1.0"
+dependencies = [
+ "craft-jsonrpc",
+ "rustix 1.1.5",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-aep"
 version = "0.1.0"
 

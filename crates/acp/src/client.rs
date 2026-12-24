@@ -233,7 +233,7 @@ impl Call {
             Self::Authenticate => "authenticate",
             Self::NewSession => "session/new",
             Self::Prompt => "session/prompt",
-            Self::SetModel { method, .. } => *method,
+            Self::SetModel { method, .. } => method,
         }
     }
 }

@@ -2,6 +2,14 @@
 
 All crates share the workspace version. See [the versioning policy](docs/versioning.md).
 
+## Unreleased
+
+- **craft-print:** `papers(printer)` lists the papers a printer's driver has, each with its name
+  and size in millimetres (portrait): the Windows driver's PrintCapabilities, or the CUPS queue's
+  PPD. Rolls, which have no length, are left out.
+- **craft-acp:** new crate, the client side of the Agent Client Protocol (version 1) for a coding
+  agent run as a child process, ported from SolidCraft.
+
 ## v0.1.0 — 2026-10-12
 
 First coordinated Git release of craft-libs. Applications can pin a named baseline instead of

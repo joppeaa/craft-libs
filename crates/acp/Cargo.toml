@@ -1,0 +1,27 @@
+[package]
+name = "craft-acp"
+description = "Client of the Agent Client Protocol (ACP) over a child process: bounded messages, the agent's process tree, finding installed agents. Threads and channels, no async runtime. Native only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+craft-jsonrpc = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Signalling the agent's process group without `unsafe`.
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
+
+# A scripted agent for this crate's own tests. A binary, not an example: the integration tests get
+# its path from Cargo (`CARGO_BIN_EXE_...`) under `cargo test` and nextest alike.
+[[bin]]
+name = "craft-acp-test-agent"
+path = "tests/agent/scripted.rs"
+test = false
+doc = false
+
+[lints]
+workspace = true

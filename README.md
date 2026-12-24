@@ -57,6 +57,10 @@ See the [release notes](CHANGELOG.md) for included functionality and known limit
 
 - [`craft-platform`](crates/platform/README.md): optional native dialog lifecycle, Linux/BSD desktop appearance observation and browser download ownership; application policy stays in the apps.
 
+- [`craft-acp`](crates/acp/README.md): the client of the Agent Client Protocol: a coding agent the
+  user has (Claude Code, Codex, OpenCode) as a child process, with bounded messages, the end of its
+  process tree and finding what is installed. Threads and channels, no window code. From
+  SolidCraft. Native only.
 - [`craft-aep`](crates/aep/README.md): After Effects projects: the `.aep` (RIFX) and `.aepx`
   container as a lossless chunk tree that writes back byte for byte, and a typed, read-only view
   of compositions, layers, properties, keyframes, effects, masks, shapes, text and footage.

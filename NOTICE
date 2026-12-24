@@ -5,6 +5,12 @@ Licensed under the MIT License or the Apache License, Version 2.0, at your optio
 
 Third-party material
 
+Agent Client Protocol client
+
+`craft-acp` is ported from SolidCraft (https://github.com/tangency-labs/solidcraft),
+Copyright (c) 2026 SolidCraft contributors, MIT OR Apache-2.0. Its license texts and the files
+and revision taken are in `crates/acp/`.
+
 Optional DWG bridge
 
 `craft-dwg` uses `acadrust` 0.6.6 unmodified as a separate dependency for DWG reading and writing.

@@ -1,0 +1,12 @@
+craft-acp is ported from the in-app agent chat of SolidCraft
+(https://github.com/tangency-labs/solidcraft), files acp.rs, acp_client.rs, backend.rs,
+process.rs and discover.rs of crates/ui-egui/src/agent_chat/ at commit
+b294063f26b7ab30f7e0ca9e6365f7a8d9397359.
+
+SolidCraft
+Copyright (c) 2026 SolidCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+No SolidCraft branding or artwork is used. The protocol's names and shapes follow the published
+schema of the Agent Client Protocol (https://agentclientprotocol.com, Apache-2.0).

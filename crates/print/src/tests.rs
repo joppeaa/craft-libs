@@ -632,3 +632,45 @@ fn driver_settings_reach_only_the_windows_job() {
     let none = spool::windows_preview(&job, None);
     assert_eq!(none[7], "driver-settings=Office (east) (no default printer: not used)");
 }
+
+#[test]
+fn a_ppds_papers_are_named_and_portrait_in_millimetres() {
+    let ppd = "*PaperDimension Letter/US Letter: \"612 792\"\r\n*PaperDimension A4/A4: \"595 842\"\n\
+*PaperDimension Wide: \"842 595\"\n*PaperDimension Roll/Roll paper: \"595 0\"\n\
+*PaperDimension One/One side: \"595\"\n*PaperDimension Huge/Huge: \"595 1000000000\"\n\
+*PaperDimension Words/Words: \"wide tall\"\n*DefaultPaperDimension: A4\n*ImageableArea A4/A4: \"0 0 595 842\"\n";
+    let papers: Vec<(String, i64, i64)> =
+        spool::ppd_papers(ppd).into_iter().map(|p| (p.name, (p.width_mm * 10.0).round() as i64, (p.height_mm * 10.0).round() as i64)).collect();
+    assert_eq!(
+        papers,
+        [("US Letter".to_string(), 2159, 2794), ("A4".to_string(), 2099, 2970), ("Wide".to_string(), 2099, 2970)],
+        "tenths of a millimetre: a roll, a line without two sizes and a default are no papers"
+    );
+    let many = "*PaperDimension A4/A4: \"595 842\"\n".repeat(1_200);
+    assert_eq!(spool::ppd_papers(&many).len(), 1_000);
+}
+
+/// A paper as a Windows driver lists it: sides in micrometres.
+fn driver_paper(width: u32, height: u32, name: Option<&str>) -> crate::ticket::Paper<'_> {
+    crate::ticket::Paper { width, height, name, keyword: false }
+}
+
+#[test]
+fn a_drivers_papers_are_listed_portrait_without_rolls() {
+    let long = "é".repeat(1_000);
+    let papers = [
+        driver_paper(210_000, 297_000, Some("A4")),
+        driver_paper(279_400, 215_900, Some(" Letter, turned ")),
+        driver_paper(914_000, 0, Some("Roll 914 mm")),
+        driver_paper(0, 297_000, None),
+        driver_paper(297_000, 420_000, None),
+        driver_paper(100_000, 150_000, Some(&long)),
+    ];
+    let paper = |name: &str, width_mm, height_mm| spool::Paper { name: name.into(), width_mm, height_mm };
+    assert_eq!(
+        crate::ticket::listed_papers(&papers),
+        [paper("A4", 210.0, 297.0), paper("Letter, turned", 215.9, 279.4), paper("", 297.0, 420.0), paper(&"é".repeat(256), 100.0, 150.0)]
+    );
+    let many: Vec<_> = (0..1_200).map(|_| driver_paper(210_000, 297_000, Some("A4"))).collect();
+    assert_eq!(crate::ticket::listed_papers(&many).len(), 1_000);
+}

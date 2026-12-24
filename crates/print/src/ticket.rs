@@ -228,6 +228,22 @@ pub(crate) struct Paper<'a> {
     pub keyword: bool,
 }
 
+/// The driver's papers as [`crate::papers`] gives them: millimetres, portrait, in the driver's
+/// order. A paper with a side the driver reports as zero (a roll has no length) is left out.
+pub(crate) fn listed_papers(papers: &[Paper<'_>]) -> Vec<crate::Paper> {
+    let millimetres = |micrometres: u32| f64::from(micrometres) / 1_000.0;
+    papers
+        .iter()
+        .filter(|p| p.width > 0 && p.height > 0)
+        .take(crate::MAX_PAPERS)
+        .map(|p| crate::Paper {
+            name: p.name.unwrap_or_default().trim().chars().take(crate::MAX_PAPER_NAME).collect(),
+            width_mm: millimetres(p.width.min(p.height)),
+            height_mm: millimetres(p.width.max(p.height)),
+        })
+        .collect()
+}
+
 /// The driver paper for a sheet of `width` × `height` points (either way round): within a
 /// quarter of a millimetre, preferring the one named like the standard size, then a Print Schema
 /// keyword, then the closest; on a tie the driver's own order. Its index in `papers`.

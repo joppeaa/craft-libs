@@ -59,6 +59,23 @@ pub struct Printer {
     pub two_sided: Option<bool>,
 }
 
+/// One paper a printer's driver has, with its sides in millimetres, portrait: `width_mm` is the
+/// shorter one. See [`papers`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Paper {
+    /// What the driver calls it ("A4", "ARCH D"); empty when it gives no name.
+    pub name: String,
+    pub width_mm: f64,
+    pub height_mm: f64,
+}
+
+/// The most papers [`papers`] returns, far more than a plotter's driver lists.
+#[cfg(any(test, windows, unix))]
+pub(crate) const MAX_PAPERS: usize = 1_000;
+/// The longest paper name kept, in characters.
+#[cfg(any(test, windows, unix))]
+pub(crate) const MAX_PAPER_NAME: usize = 256;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Duplex {
     #[default]
@@ -407,23 +424,81 @@ pub fn ppd_text(bytes: &[u8]) -> String {
     }
 }
 
+/// The text of a CUPS queue's PPD, at most 16 MiB of it; `None` when the queue has none that can
+/// be read.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn queue_ppd(printer: &str) -> Option<String> {
+    use std::io::Read as _;
+    const PPD_CAP: u64 = 16 << 20;
+    // Queue names never contain `/`; anything else is not a queue and not a path to follow.
+    if !is_ppd_keyword(printer) {
+        return None;
+    }
+    let file = std::fs::File::open(format!("/etc/cups/ppd/{printer}.ppd")).ok()?;
+    let mut bytes = Vec::new();
+    file.take(PPD_CAP).read_to_end(&mut bytes).ok()?;
+    Some(ppd_text(&bytes))
+}
+
+/// The papers a PPD lists (`*PaperDimension A4/A4: "595 842"`, in points), in file order. Lenient:
+/// a line without two sizes a printer can take is left out.
+#[cfg(any(test, all(unix, not(target_arch = "wasm32"))))]
+pub(crate) fn ppd_papers(ppd: &str) -> Vec<Paper> {
+    ppd.lines()
+        .filter_map(|line| {
+            let (head, value) = line.strip_prefix("*PaperDimension ")?.split_once(':')?;
+            let (_, label) = name_label(head);
+            let mut sides = value.trim().trim_matches('"').split_whitespace().map(|side| side.parse::<f64>().ok());
+            let (a, b) = (sides.next()??, sides.next()??);
+            // The sizes the print job takes: more than nothing, at most 200 inches.
+            let takes = |side: f64| side > 0.0 && side <= 14_400.0;
+            let millimetres = |points: f64| points * 25.4 / 72.0;
+            (takes(a) && takes(b)).then(|| Paper {
+                name: label.chars().take(MAX_PAPER_NAME).collect(),
+                width_mm: millimetres(a.min(b)),
+                height_mm: millimetres(a.max(b)),
+            })
+        })
+        .take(MAX_PAPERS)
+        .collect()
+}
+
+/// The papers the driver of `printer` has, in the driver's order, sides in millimetres, portrait.
+/// A paper without a length (a roll) is left out, and at most 1000 are returned.
+///
+/// On Windows they are the paper sizes of the driver's PrintCapabilities, which can wait on the
+/// device (a networked printer in power save), so ask off the UI thread; an error when no queue
+/// has that name or the driver can't be asked. With CUPS they are the queue's PPD's
+/// `PaperDimension` entries in `/etc/cups/ppd`: the list is empty for a destination without a PPD
+/// there (a driverless one without a queue, a queue of a remote server, anything in a Flatpak,
+/// which hides `/etc`). It is empty on platforms without printing too.
+pub fn papers(printer: &str) -> Result<Vec<Paper>, Error> {
+    #[cfg(windows)]
+    {
+        windows::papers_named(printer)
+    }
+    #[cfg(all(unix, not(target_arch = "wasm32")))]
+    {
+        Ok(queue_ppd(printer).map(|ppd| ppd_papers(&ppd)).unwrap_or_default())
+    }
+    #[cfg(not(any(windows, all(unix, not(target_arch = "wasm32")))))]
+    {
+        let _ = printer;
+        Ok(Vec::new())
+    }
+}
+
 /// The driver's job options for a printer (CUPS: its PPD, with the queue's current defaults);
 /// empty when it has none or on other platforms. Reads files and runs `lpoptions`, so call it
 /// when the user asks, not every frame.
 pub fn printer_options(printer: &str) -> Vec<PrinterOption> {
     #[cfg(all(unix, not(target_arch = "wasm32")))]
     {
-        // Queue names never contain `/`; anything else is not a queue and not a path to follow.
+        // Not a queue's name: nothing to read, and nothing to ask `lpoptions` about.
         if !is_ppd_keyword(printer) {
             return Vec::new();
         }
-        const PPD_CAP: u64 = 16 << 20;
-        let ppd = std::fs::File::open(format!("/etc/cups/ppd/{printer}.ppd")).ok().and_then(|f| {
-            use std::io::Read as _;
-            let mut bytes = Vec::new();
-            f.take(PPD_CAP).read_to_end(&mut bytes).ok().map(|_| bytes)
-        });
-        let mut options = ppd.map(|b| parse_ppd(&ppd_text(&b))).unwrap_or_default();
+        let mut options = queue_ppd(printer).map(|ppd| parse_ppd(&ppd)).unwrap_or_default();
         let current = queue_defaults(std::process::Command::new("lpoptions").args(["-p", printer, "-l"]), QUEUES_LIMIT);
         apply_queue_defaults(&mut options, &current);
         options

@@ -115,6 +115,32 @@ fn select_device(devices: Vec<PrinterDevice>, requested: Option<&str>, default: 
         .ok_or_else(|| spool_error(format!("the printer is not available: {name} (reopen Print to refresh the list)")))
 }
 
+/// What the driver says of each of its paper sizes.
+fn driver_papers(medias: &[PageMediaSize]) -> Vec<Paper<'_>> {
+    medias
+        .iter()
+        .map(|m| Paper {
+            width: m.size().width_in_micron(),
+            height: m.size().height_in_micron(),
+            name: m.display_name(),
+            keyword: m.option().name.as_ref().is_some_and(|n| n.namespace_ref() == Some(NS_PSK)),
+        })
+        .collect()
+}
+
+/// [`crate::papers`]: the paper sizes in the PrintCapabilities of the queue named `printer`.
+pub(crate) fn papers_named(printer: &str) -> Result<Vec<crate::Paper>, Error> {
+    let device = select_device(PrinterDevice::all().map_err(spool_error)?, Some(printer), None)?;
+    let xml = {
+        let _provider = print_ticket_provider();
+        PrintCapabilities::fetch_xml_for_ticket(&device, None)
+    }
+    .map_err(spool_error)?;
+    let capabilities = PrintCapabilities { document: PrintCapabilitiesDocument::parse_from_bytes(&xml).map_err(spool_error)? };
+    let medias: Vec<PageMediaSize> = capabilities.page_media_sizes().collect();
+    Ok(ticket::listed_papers(&driver_papers(&medias)))
+}
+
 /// The ticket the driver accepted: [`ticket::ticket_xml_with`] with the driver's own paper option for
 /// `sheet` (its exact option, so a vendor's sizes survive; a ticket with dimensions only can come
 /// back as Letter) and its own "no scaling" option, merged and validated against the printer's
@@ -213,16 +239,7 @@ fn driver_ticket(device: &PrinterDevice, job: &Job, sheet: (f64, f64), landscape
     let capabilities = PrintCapabilities { document: PrintCapabilitiesDocument::parse_from_bytes(&capabilities_xml).map_err(spool_error)? };
     let capabilities_xml = std::str::from_utf8(&capabilities_xml).map_err(spool_error)?;
     let medias: Vec<PageMediaSize> = capabilities.page_media_sizes().collect();
-    let papers: Vec<Paper<'_>> = medias
-        .iter()
-        .map(|m| Paper {
-            width: m.size().width_in_micron(),
-            height: m.size().height_in_micron(),
-            name: m.display_name(),
-            keyword: m.option().name.as_ref().is_some_and(|n| n.namespace_ref() == Some(NS_PSK)),
-        })
-        .collect();
-    let media = ticket::matching_paper(&papers, sheet.0, sheet.1).and_then(|i| medias.get(i));
+    let media = ticket::matching_paper(&driver_papers(&medias), sheet.0, sheet.1).and_then(|i| medias.get(i));
     let wanted = match (media, job.scaling) {
         (Some(m), _) => {
             let size = (m.size().width_in_micron(), m.size().height_in_micron());

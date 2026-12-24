@@ -9,7 +9,8 @@ let receipt = craft_print::submit(&pdf_bytes, &job)?;
 ```
 
 The caller generates the PDF, checks document permissions, and handles page selection,
-imposition, marks and bleed. This crate discovers printers, exposes CUPS driver options,
+imposition, marks and bleed. This crate discovers printers, lists a printer's papers
+(`papers`: names and sizes in millimetres, rolls left out), exposes CUPS driver options,
 opens Windows printer preferences, takes a Windows driver's own settings for one job, and
 submits jobs with copies, collation, duplex and color.
 `command_preview` returns diagnostics without creating files or starting a process.

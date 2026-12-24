@@ -2,6 +2,11 @@
 
 All crates share the workspace version. See [the versioning policy](docs/versioning.md).
 
+## Unreleased
+
+- **craft-acp:** new crate, the client side of the Agent Client Protocol (version 1) for a coding
+  agent run as a child process, ported from SolidCraft.
+
 ## v0.1.0 — 2026-10-12
 
 First coordinated Git release of craft-libs. Applications can pin a named baseline instead of

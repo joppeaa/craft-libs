@@ -176,3 +176,7 @@ Sanitization, animation fitting and numeric output policy remain caller-owned.
 `crates/xfdf` extracts PDFCraft field reading from #5937 refresh `cb564fd827f572818e9ddb0ea5989a432b1f39fd` (MIT OR Apache-2.0). App-side annotation and form policy remains local; source history is retained in the original repository.
 
 Retained XFDF source contributors (move-aware blame): Brandon Thomas, Marco Arnulfo, pkibiego and storybored379; module split by aiongg. Subsequent budget/integration work by Dylan M. Taylor.
+
+## Agent Client Protocol client
+
+`crates/acp` is ported from SolidCraft `crates/ui-egui/src/agent_chat/` (`acp.rs`, `acp_client.rs`, `backend.rs`, `process.rs`, `discover.rs`) at `b294063f26b7ab30f7e0ca9e6365f7a8d9397359` (MIT OR Apache-2.0, Copyright (c) 2026 SolidCraft contributors; license texts in `crates/acp`). The port drops the app's chat panel, settings and MCP policy, adds typed messages and hard bounds, never starts a program through a shell (npm's `.cmd` shim is read and its script started), and adds a scripted test agent. No SolidCraft branding or artwork is imported.

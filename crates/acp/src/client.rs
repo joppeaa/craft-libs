@@ -68,6 +68,9 @@ pub struct Options {
     pub mcp_servers: Vec<McpServer>,
     /// Said to the agent as part of its system prompt, where it takes one. Empty says nothing.
     pub system_note: String,
+    /// A folder the agent may read with its own tools, and nothing else of the file system.
+    /// Claude Code's Read is opened for it; without one it reads nothing.
+    pub readable: Option<PathBuf>,
     /// Environment variables the agent does not get.
     pub env_remove: Vec<String>,
     pub limits: Limits,
@@ -82,6 +85,7 @@ impl Options {
             cwd: cwd.into(),
             mcp_servers: Vec::new(),
             system_note: String::new(),
+            readable: None,
             env_remove: Vec::new(),
             limits: Limits::default(),
             wake: None,
@@ -579,7 +583,7 @@ impl Client {
 
     fn new_session(&mut self) {
         let Some(agent) = &self.agent else { return };
-        let params = session_new_params(&self.options.cwd, &self.options.mcp_servers, &self.options.system_note, agent);
+        let params = session_new_params(&self.options.cwd, &self.options.mcp_servers, &self.options.system_note, self.options.readable.as_deref(), agent);
         self.ask(Call::NewSession, params);
     }
 

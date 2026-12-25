@@ -82,20 +82,26 @@ pub fn initialize_params(client: &ClientInfo) -> Value {
 
 /// `session/new`. The system note goes where the agent takes one: the standard `systemPrompt` when
 /// the agent offers it, the Claude adapter's append field, and Antigravity's field when offered.
-/// Claude Code's options close its built-in tools and take only the given MCP servers; other
-/// agents ignore `_meta`.
-pub fn session_new_params(cwd: &Path, servers: &[McpServer], note: &str, agent: &InitializeReply) -> Value {
+/// Claude Code's options close its built-in tools and take only the given MCP servers; with a
+/// `readable` folder its Read tool is open, allowed for that folder alone. Other agents ignore
+/// `_meta`.
+pub fn session_new_params(cwd: &Path, servers: &[McpServer], note: &str, readable: Option<&Path>, agent: &InitializeReply) -> Value {
     let servers: Vec<Value> = servers.iter().map(server_value).collect();
     let mut meta = Map::new();
-    meta.insert(
-        "claudeCode".to_string(),
-        json!({"options": {
-            "allowDangerouslySkipPermissions": false,
-            "strictMcpConfig": true,
-            "tools": CLAUDE_TOOLS,
-            "disallowedTools": CLAUDE_DISALLOWED_TOOLS,
-        }}),
-    );
+    let mut tools: Vec<&str> = CLAUDE_TOOLS.to_vec();
+    let mut closed: Vec<&str> = CLAUDE_DISALLOWED_TOOLS.to_vec();
+    let mut options = json!({
+        "allowDangerouslySkipPermissions": false,
+        "strictMcpConfig": true,
+    });
+    if let Some(folder) = readable {
+        tools.push("Read");
+        closed.retain(|tool| *tool != "Read");
+        options["allowedTools"] = json!([read_rule(folder)]);
+    }
+    options["tools"] = json!(tools);
+    options["disallowedTools"] = json!(closed);
+    meta.insert("claudeCode".to_string(), json!({"options": options}));
     let mut params = Map::new();
     params.insert("cwd".to_string(), json!(cwd.to_string_lossy()));
     params.insert("mcpServers".to_string(), Value::Array(servers));
@@ -110,6 +116,18 @@ pub fn session_new_params(cwd: &Path, servers: &[McpServer], note: &str, agent: 
     }
     params.insert("_meta".to_string(), Value::Object(meta));
     Value::Object(params)
+}
+
+/// Claude Code's permission rule that allows Read for what lies in `folder` alone. A rule that
+/// starts with `//` is from the root of the file system, and `C:\a` is written `//c/a` there.
+fn read_rule(folder: &Path) -> String {
+    let path = folder.to_string_lossy().replace('\\', "/");
+    let path = path.strip_prefix("//?/").unwrap_or(&path);
+    let path = match path.split_once(':') {
+        Some((drive, rest)) if drive.len() == 1 => format!("{}{rest}", drive.to_ascii_lowercase()),
+        _ => path.to_string(),
+    };
+    format!("Read(//{}/**)", path.trim_matches('/'))
 }
 
 fn server_value(server: &McpServer) -> Value {
@@ -754,7 +772,7 @@ mod tests {
     #[test]
     fn a_session_closes_the_built_in_tools_and_puts_the_note_where_it_is_taken() {
         let servers = [McpServer { name: "app".into(), command: "app-cli".into(), args: vec!["mcp".into()], env: vec![("A".into(), "1".into())] }];
-        let plain = session_new_params(Path::new("work"), &servers, "note", &InitializeReply::default());
+        let plain = session_new_params(Path::new("work"), &servers, "note", None, &InitializeReply::default());
         assert_eq!(plain["mcpServers"][0], json!({"name": "app", "command": "app-cli", "args": ["mcp"], "env": [{"name": "A", "value": "1"}]}));
         assert_eq!(plain["_meta"]["systemPrompt"], json!({"append": "note"}));
         assert_eq!(plain["_meta"]["claudeCode"]["options"]["tools"], json!(["ExitPlanMode"]));
@@ -765,12 +783,32 @@ mod tests {
         assert!(plain.get("systemPrompt").is_none() && plain["_meta"].get("antigravity").is_none());
 
         let offers = InitializeReply { system_prompt: true, antigravity_prompt: true, ..InitializeReply::default() };
-        let offered = session_new_params(Path::new("work"), &servers, "note", &offers);
+        let offered = session_new_params(Path::new("work"), &servers, "note", None, &offers);
         assert_eq!(offered["systemPrompt"], json!({"mode": "append", "content": [{"type": "text", "text": "note"}]}));
         assert_eq!(offered["_meta"]["antigravity"], json!({"systemPrompt": {"append": "note"}}));
 
-        let silent = session_new_params(Path::new("work"), &servers, "", &offers);
+        let silent = session_new_params(Path::new("work"), &servers, "", None, &offers);
         assert!(silent.get("systemPrompt").is_none() && silent["_meta"].get("systemPrompt").is_none());
+    }
+
+    #[test]
+    fn a_readable_folder_opens_read_for_that_folder_alone() {
+        let agent = InitializeReply::default();
+        let folder = Path::new("C:\\work\\files");
+        let params = session_new_params(Path::new("work"), &[], "", Some(folder), &agent);
+        let options = &params["_meta"]["claudeCode"]["options"];
+        assert_eq!(options["tools"], json!(["ExitPlanMode", "Read"]));
+        assert_eq!(options["allowedTools"], json!(["Read(//c/work/files/**)"]));
+        let closed = options["disallowedTools"].as_array().map_or(0, Vec::len);
+        assert_eq!(closed, 12);
+        assert!(!options["disallowedTools"].as_array().is_some_and(|tools| tools.contains(&json!("Read"))));
+        assert_eq!(read_rule(Path::new("/tmp/work/files/")), "Read(//tmp/work/files/**)");
+
+        // Without one nothing changes: no tool is opened and nothing is allowed beforehand.
+        let params = session_new_params(Path::new("work"), &[], "", None, &agent);
+        let options = &params["_meta"]["claudeCode"]["options"];
+        assert_eq!(options["tools"], json!(["ExitPlanMode"]));
+        assert!(options.get("allowedTools").is_none());
     }
 
     #[test]

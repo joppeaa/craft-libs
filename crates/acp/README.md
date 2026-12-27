@@ -36,7 +36,7 @@ loop {
 - Never crashes on what an agent says: no panics, no `unsafe`, lists and texts are bounded.
 - One message per line, at most 8 MiB and 64 levels deep. A line that cannot be read is reported with its number and ends nothing. The last 64 KiB of standard error are kept for a failure.
 - The client offers no file system and no terminal. Any such request is answered with "method not found". The agent reaches the app only through the MCP servers in `Options::mcp_servers`.
-- Claude Code's built-in tools are closed in `session/new` (only `ExitPlanMode` is left) and only the given MCP servers are taken. It is told to keep no transcript of the session on disk. Other agents ignore these options; give every agent an empty working folder.
+- Claude Code's built-in tools are closed in `session/new` (only `ExitPlanMode` is left) and only the given MCP servers are taken. It is told to keep no transcript of the session on disk, and to run no hooks of the user's settings or plugins; the user's model and sign-in stay. Other agents ignore these options; give every agent an empty working folder.
 - A program is started directly, never through a shell. npm's `.cmd` shim is read and the node script or program it names is started; a script of any other shape is refused.
 - The agent's end: its input is closed, then after the grace time its whole process tree is ended (`%SystemRoot%\System32\taskkill.exe /T /F` on Windows, its process group on Unix). On Windows `taskkill` finds children through their living parent, so what an agent that ended by itself left running is not reached; a job object would need `unsafe`.
 - No login file is ever opened; discovery only says whether it stands there.

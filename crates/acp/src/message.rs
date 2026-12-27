@@ -83,8 +83,8 @@ pub fn initialize_params(client: &ClientInfo) -> Value {
 /// `session/new`. The system note goes where the agent takes one: the standard `systemPrompt` when
 /// the agent offers it, the Claude adapter's append field, and Antigravity's field when offered.
 /// Claude Code's options close its built-in tools and take only the given MCP servers; with a
-/// `readable` folder its Read tool is open, allowed for that folder alone. Other agents ignore
-/// `_meta`.
+/// `readable` folder its Read tool is open, allowed for that folder alone. It keeps no transcript of
+/// the session, which nothing here takes up again. Other agents ignore `_meta`.
 pub fn session_new_params(cwd: &Path, servers: &[McpServer], note: &str, readable: Option<&Path>, agent: &InitializeReply) -> Value {
     let servers: Vec<Value> = servers.iter().map(server_value).collect();
     let mut meta = Map::new();
@@ -93,6 +93,7 @@ pub fn session_new_params(cwd: &Path, servers: &[McpServer], note: &str, readabl
     let mut options = json!({
         "allowDangerouslySkipPermissions": false,
         "strictMcpConfig": true,
+        "persistSession": false,
     });
     if let Some(folder) = readable {
         tools.push("Read");
@@ -778,6 +779,7 @@ mod tests {
         assert_eq!(plain["_meta"]["claudeCode"]["options"]["tools"], json!(["ExitPlanMode"]));
         assert_eq!(plain["_meta"]["claudeCode"]["options"]["allowDangerouslySkipPermissions"], json!(false));
         assert_eq!(plain["_meta"]["claudeCode"]["options"]["strictMcpConfig"], json!(true));
+        assert_eq!(plain["_meta"]["claudeCode"]["options"]["persistSession"], json!(false));
         let closed = plain["_meta"]["claudeCode"]["options"]["disallowedTools"].as_array().map_or(0, Vec::len);
         assert_eq!(closed, 13);
         assert!(plain.get("systemPrompt").is_none() && plain["_meta"].get("antigravity").is_none());

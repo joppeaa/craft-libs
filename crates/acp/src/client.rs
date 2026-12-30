@@ -403,6 +403,12 @@ impl Client {
         Ok(())
     }
 
+    /// Whether a model or a level that was set still waits for the agent's answer. An agent may
+    /// work on two requests at once: a prompt meant for the new one is sent once this is false.
+    pub fn settling(&self) -> bool {
+        self.pending.iter().any(|pending| matches!(pending.call, Call::SetModel { .. } | Call::SetLevel { .. }))
+    }
+
     /// Sign in the way `method` of [`State::SignInNeeded`] offers. This is for the agent's own way;
     /// after a command in a terminal or a new variable, close and start again.
     pub fn authenticate(&mut self, method: &str) -> Result<(), Refused> {

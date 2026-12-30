@@ -29,7 +29,7 @@ loop {
 }
 ```
 
-`Client` holds one agent and one conversation. `poll` never blocks; `prompt`, `cancel`, `answer_permission`, `set_model`, `authenticate` and `close` return at once. Limits are checked and a dead agent is noticed in `poll`, so call it now and then even with a `wake` callback.
+`Client` holds one agent and one conversation. `poll` never blocks; `prompt`, `cancel`, `answer_permission`, `set_model`, `set_level`, `authenticate` and `close` return at once. Limits are checked and a dead agent is noticed in `poll`, so call it now and then even with a `wake` callback.
 
 ## Boundaries
 

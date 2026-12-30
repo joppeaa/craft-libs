@@ -724,6 +724,32 @@ impl ModelChoice {
     }
 }
 
+/// How long the agent can think before it answers: the levels it names for the model in use, in
+/// its order, and the one in use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LevelChoice {
+    pub current: String,
+    pub levels: Vec<Model>,
+    /// The id of the config option that sets it.
+    pub option: String,
+}
+
+impl LevelChoice {
+    /// From the config option of category `thought_level`. `None` when the agent names no level,
+    /// as with a model that has none.
+    pub fn of_config(options: &[ConfigOption]) -> Option<Self> {
+        let option = options.iter().find(|option| option.category == "thought_level" && !option.values.is_empty())?;
+        Some(Self { current: option.current.clone(), levels: option.values.clone(), option: option.id.clone() })
+    }
+
+    /// From a `session/new` or `session/set_config_option` answer. The outer `None` says that the
+    /// answer has no config options at all, so that what was known before still stands.
+    pub fn parse(result: &Value) -> Option<Option<Self>> {
+        result.get("configOptions")?.as_array()?;
+        Some(Self::of_config(&config_options(result)))
+    }
+}
+
 /// The session's id in a `session/new` answer.
 pub fn session_id(result: &Value) -> Option<String> {
     id_at(result, "sessionId")
@@ -888,5 +914,29 @@ mod tests {
         let older = ModelChoice::parse(&json!({"models": both["models"]}));
         assert_eq!(older.map(|choice| (choice.current, choice.source)), Some(("z".into(), ModelSource::SetModel)));
         assert_eq!(ModelChoice::parse(&json!({})), None);
+    }
+
+    /// The shapes of Claude Code (`effort`) and Codex (`reasoning_effort`): the category tells.
+    #[test]
+    fn levels_come_from_the_option_of_their_category_in_the_agents_order() {
+        let of = |options: Value| LevelChoice::parse(&json!({"configOptions": options}));
+        let named = of(json!([
+            {"id": "model", "category": "model", "type": "select", "currentValue": "a", "options": [{"value": "a"}]},
+            {"id": "effort", "category": "thought_level", "type": "select", "currentValue": "high", "options": [
+                {"value": "low", "name": "Low"}, {"value": "high", "name": "High", "description": "Thinks longer"},
+            ]},
+        ]))
+        .flatten()
+        .unwrap();
+        assert_eq!((named.current.as_str(), named.option.as_str()), ("high", "effort"));
+        assert_eq!(named.levels.iter().map(|level| level.name.as_str()).collect::<Vec<_>>(), ["Low", "High"]);
+        assert_eq!(named.levels[1].description, "Thinks longer");
+        // A model without levels, an option without values, and one that is no list of values.
+        assert_eq!(of(json!([])), Some(None));
+        assert_eq!(of(json!([{"id": "effort", "category": "thought_level", "type": "select", "options": []}])), Some(None));
+        assert_eq!(of(json!([{"id": "effort", "category": "thought_level", "type": "boolean", "currentValue": true}])), Some(None));
+        // No config options at all says nothing of the levels.
+        assert_eq!(LevelChoice::parse(&json!({})), None);
+        assert_eq!(of(json!("nonsense")), None);
     }
 }

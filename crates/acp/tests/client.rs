@@ -194,6 +194,24 @@ fn another_model_is_set_with_the_offered_option() {
 }
 
 #[test]
+fn a_level_is_set_with_the_offered_option_and_goes_with_a_model_that_has_none() {
+    let dir = folder("level");
+    let mut client = started("turn", &dir);
+    let current = |client: &Client| client.levels().map(|choice| (choice.current.clone(), choice.levels.len()));
+    assert_eq!(current(&client), Some(("low".into(), 2)));
+    assert_eq!(client.set_level("endless"), Err(Refused::UnknownLevel));
+    assert_eq!(client.set_level("high"), Ok(()));
+    until(&mut client, |event| matches!(event, Event::Levels(Some(choice)) if choice.current == "high"));
+    assert_eq!(read(&dir, "level.json"), json!({"sessionId": "s1", "configId": "effort", "value": "high"}));
+    assert_eq!(client.set_model("b"), Ok(()));
+    until(&mut client, |event| *event == Event::Levels(None));
+    assert_eq!(client.set_level("high"), Err(Refused::UnknownLevel));
+    // Back on the first model the agent starts at its own level again.
+    assert_eq!(client.set_model("a"), Ok(()));
+    until(&mut client, |event| matches!(event, Event::Levels(Some(choice)) if choice.current == "low"));
+}
+
+#[test]
 fn a_question_gets_one_of_its_answers() {
     let dir = folder("permission");
     let mut client = started("permission", &dir);

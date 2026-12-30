@@ -77,9 +77,13 @@ fn chunk(text: &str) {
     update("s1", json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}));
 }
 
-fn models(current: &str) -> Value {
-    json!([{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": current,
-        "options": [{"value": "a", "name": "Model A"}, {"value": "b", "name": "Model B"}]}])
+/// The options with `model` and `level` in use. Model B has no levels.
+fn options(model: &str, level: &str) -> Value {
+    let models = json!({"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model,
+        "options": [{"value": "a", "name": "Model A"}, {"value": "b", "name": "Model B"}]});
+    let levels = json!({"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": level,
+        "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]});
+    if model == "b" { json!([models]) } else { json!([models, levels]) }
 }
 
 fn initialized(scenario: &str) -> Value {
@@ -183,8 +187,15 @@ impl Agent {
             Some("session/prompt") => self.take_prompt(id, &params),
             Some("session/cancel") if self.scenario == "cancel" => self.finish("cancelled"),
             Some("session/set_config_option") => {
-                self.record("model.json", &params);
-                reply(&id, json!({"configOptions": models(params.get("value").and_then(Value::as_str).unwrap_or(""))}));
+                let value = params.get("value").and_then(Value::as_str).unwrap_or("");
+                let answer = if params.get("configId") == Some(&json!("effort")) {
+                    self.record("level.json", &params);
+                    options("a", value)
+                } else {
+                    self.record("model.json", &params);
+                    options(value, "low")
+                };
+                reply(&id, json!({"configOptions": answer}));
             }
             Some(_) => {}
             None => self.answered(&id, message),
@@ -196,7 +207,7 @@ impl Agent {
         if self.scenario == "signin" && !self.signed_in {
             refuse(id, -32000, "Authentication required");
         } else {
-            reply(id, json!({"sessionId": "s1", "configOptions": models("a")}));
+            reply(id, json!({"sessionId": "s1", "configOptions": options("a", "low")}));
         }
     }
 

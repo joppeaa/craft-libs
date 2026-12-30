@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::lines::{Line, LineFault};
 use crate::message::{
-    AgentRequest, AuthMethod, ClientInfo, ContentBlock, Incoming, InitializeReply, McpServer, ModelChoice, ModelSource, Notification,
+    AgentRequest, AuthMethod, ClientInfo, ContentBlock, Incoming, InitializeReply, LevelChoice, McpServer, ModelChoice, ModelSource, Notification,
     PROTOCOL_VERSION, PermissionOption, PermissionRequest, PlanEntry, SessionUpdate, StopReason, ToolCall, cancel_params, initialize_params,
     is_auth_required, not_served, notification, permission_outcome, prompt_params, request, response, session_id, session_new_params,
 };
@@ -162,6 +162,8 @@ pub struct AgentInfo {
 pub enum Event {
     State(State),
     Models(ModelChoice),
+    /// The levels of thinking changed, or the one in use; `None` when the model has none.
+    Levels(Option<LevelChoice>),
     /// A piece of the agent's answer.
     Message(ContentBlock),
     Thought(ContentBlock),
@@ -200,6 +202,7 @@ pub enum Refused {
     NotReady,
     NoImages,
     UnknownModel,
+    UnknownLevel,
     UnknownPermission,
     UnknownOption,
     UnknownMethod,
@@ -211,6 +214,7 @@ impl std::fmt::Display for Refused {
             Self::NotReady => "the agent is not ready for this",
             Self::NoImages => "the agent takes no pictures",
             Self::UnknownModel => "the agent offers no such model",
+            Self::UnknownLevel => "the agent offers no such level",
             Self::UnknownPermission => "that question is no longer open",
             Self::UnknownOption => "the question has no such answer",
             Self::UnknownMethod => "the agent offers no such way to sign in",
@@ -228,6 +232,7 @@ enum Call {
     NewSession,
     Prompt,
     SetModel { model: String, method: &'static str },
+    SetLevel { level: String },
 }
 
 impl Call {
@@ -238,6 +243,7 @@ impl Call {
             Self::NewSession => "session/new",
             Self::Prompt => "session/prompt",
             Self::SetModel { method, .. } => method,
+            Self::SetLevel { .. } => "session/set_config_option",
         }
     }
 }
@@ -266,6 +272,7 @@ pub struct Client {
     agent: Option<InitializeReply>,
     session: Option<String>,
     models: Option<ModelChoice>,
+    levels: Option<LevelChoice>,
     questions: Vec<Question>,
     next_key: u64,
     /// When the agent last wrote a line, or the user last did something it waits for.
@@ -289,6 +296,7 @@ impl Client {
             agent: None,
             session: None,
             models: None,
+            levels: None,
             questions: Vec::new(),
             next_key: 0,
             heard: Instant::now(),
@@ -318,6 +326,11 @@ impl Client {
 
     pub fn models(&self) -> Option<&ModelChoice> {
         self.models.as_ref()
+    }
+
+    /// How long the agent can think, when it names levels for the model in use.
+    pub fn levels(&self) -> Option<&LevelChoice> {
+        self.levels.as_ref()
     }
 
     /// Read what the agent wrote and check the limits. Never blocks.
@@ -376,6 +389,17 @@ impl Client {
             ModelSource::SetModel => ("session/set_model", json!({"sessionId": session, "modelId": model})),
         };
         self.ask(Call::SetModel { model: model.to_string(), method }, params);
+        Ok(())
+    }
+
+    /// Think as long as another level of [`Client::levels`] says. Another model can have other
+    /// levels, or none, and can start at the agent's own: look at them again after
+    /// [`Event::Levels`] and [`Event::Models`].
+    pub fn set_level(&mut self, level: &str) -> Result<(), Refused> {
+        let (State::Ready, Some(session)) = (&self.state, &self.session) else { return Err(Refused::NotReady) };
+        let choice = self.levels.as_ref().filter(|choice| choice.levels.iter().any(|known| known.id == level)).ok_or(Refused::UnknownLevel)?;
+        let params = json!({"sessionId": session, "configId": choice.option, "value": level});
+        self.ask(Call::SetLevel { level: level.to_string() }, params);
         Ok(())
     }
 
@@ -501,7 +525,7 @@ impl Client {
         let method = call.method();
         match call {
             Call::Initialize | Call::NewSession | Call::Prompt => self.fail(Cause::NoAnswer(method)),
-            Call::Authenticate | Call::SetModel { .. } => {
+            Call::Authenticate | Call::SetModel { .. } | Call::SetLevel { .. } => {
                 self.events.push(Event::Error { method, message: "no answer".to_string() });
             }
         }
@@ -513,7 +537,7 @@ impl Client {
         match pending.call {
             Call::Initialize | Call::NewSession => waited >= limits.start,
             Call::Authenticate => waited >= limits.sign_in,
-            Call::SetModel { .. } => waited >= limits.answer,
+            Call::SetModel { .. } | Call::SetLevel { .. } => waited >= limits.answer,
             Call::Prompt => self.questions.is_empty() && waited >= limits.silence && self.heard.elapsed() >= limits.silence,
         }
     }
@@ -547,6 +571,7 @@ impl Client {
             Call::NewSession => self.session_made(result),
             Call::Prompt => self.turn_ended(TurnEnd::Stopped(StopReason::parse(result)), State::Ready),
             Call::SetModel { model, .. } => self.model_set(model, result),
+            Call::SetLevel { level } => self.level_set(level, result),
         }
     }
 
@@ -565,7 +590,7 @@ impl Client {
             }
             Call::Prompt => self.turn_ended(TurnEnd::Error(message), State::Ready),
             Call::Initialize | Call::NewSession => self.fail(Cause::Refused { method, message }),
-            Call::Authenticate | Call::SetModel { .. } => self.events.push(Event::Error { method, message }),
+            Call::Authenticate | Call::SetModel { .. } | Call::SetLevel { .. } => self.events.push(Event::Error { method, message }),
         }
     }
 
@@ -583,7 +608,8 @@ impl Client {
 
     fn new_session(&mut self) {
         let Some(agent) = &self.agent else { return };
-        let params = session_new_params(&self.options.cwd, &self.options.mcp_servers, &self.options.system_note, self.options.readable.as_deref(), agent);
+        let params =
+            session_new_params(&self.options.cwd, &self.options.mcp_servers, &self.options.system_note, self.options.readable.as_deref(), agent);
         self.ask(Call::NewSession, params);
     }
 
@@ -595,6 +621,7 @@ impl Client {
         if let Some(choice) = ModelChoice::parse(result) {
             self.set_models(choice);
         }
+        self.read_levels(result);
         self.set_state(State::Ready);
     }
 
@@ -618,6 +645,33 @@ impl Client {
         } else if let Some(mut choice) = self.models.clone() {
             choice.current = model;
             self.set_models(choice);
+        }
+        self.read_levels(result);
+    }
+
+    fn level_set(&mut self, level: String, result: &Value) {
+        if let Some(choice) = ModelChoice::parse(result) {
+            self.set_models(choice);
+        }
+        if !self.read_levels(result)
+            && let Some(mut choice) = self.levels.clone()
+        {
+            choice.current = level;
+            self.set_levels(Some(choice));
+        }
+    }
+
+    /// Take the levels an answer names; false when it says nothing of them.
+    fn read_levels(&mut self, result: &Value) -> bool {
+        let Some(choice) = LevelChoice::parse(result) else { return false };
+        self.set_levels(choice);
+        true
+    }
+
+    fn set_levels(&mut self, choice: Option<LevelChoice>) {
+        if self.levels != choice {
+            self.levels.clone_from(&choice);
+            self.events.push(Event::Levels(choice));
         }
     }
 
@@ -659,6 +713,7 @@ impl Client {
                 if let Some(choice) = ModelChoice::of_config(&options) {
                     self.set_models(choice);
                 }
+                self.set_levels(LevelChoice::of_config(&options));
                 return;
             }
             SessionUpdate::Other(_) => return,

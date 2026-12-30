@@ -200,8 +200,11 @@ fn a_level_is_set_with_the_offered_option_and_goes_with_a_model_that_has_none() 
     let current = |client: &Client| client.levels().map(|choice| (choice.current.clone(), choice.levels.len()));
     assert_eq!(current(&client), Some(("low".into(), 2)));
     assert_eq!(client.set_level("endless"), Err(Refused::UnknownLevel));
+    assert!(!client.settling());
     assert_eq!(client.set_level("high"), Ok(()));
+    assert!(client.settling());
     until(&mut client, |event| matches!(event, Event::Levels(Some(choice)) if choice.current == "high"));
+    assert!(!client.settling());
     assert_eq!(read(&dir, "level.json"), json!({"sessionId": "s1", "configId": "effort", "value": "high"}));
     assert_eq!(client.set_model("b"), Ok(()));
     until(&mut client, |event| *event == Event::Levels(None));
